@@ -5,7 +5,7 @@ import pytest
 
 from rope_transformer.rope import precompute_freqs_cis, apply_rope
 from rope_transformer.rms_norm import RMSNorm
-from rope_transformer.attention import CausalSelfAttention
+from rope_transformer.attention import SelfAttention
 from rope_transformer.cross_attention import CrossAttention
 from rope_transformer.ffn import SwiGLUFFN
 from rope_transformer.encoder import EncoderBlock, Encoder
@@ -88,21 +88,21 @@ class TestRMSNormBoundary:
 class TestAttentionBoundary:
     def test_attention_seq_len_1(self):
         """Single token attention."""
-        attn = CausalSelfAttention(32, 4, 2, 64, causal=True)
+        attn = SelfAttention(32, 4, 2, 64, causal=True)
         x = torch.randn(2, 1, 32)
         out = attn(x)
         assert out.shape == x.shape
 
     def test_attention_num_kv_heads_1(self):
         """Maximum GQA compression: 1 KV head."""
-        attn = CausalSelfAttention(32, 8, 1, 64, causal=False)
+        attn = SelfAttention(32, 8, 1, 64, causal=False)
         x = torch.randn(1, 4, 32)
         out = attn(x)
         assert out.shape == x.shape
 
     def test_attention_batch_size_1(self):
         """Single batch."""
-        attn = CausalSelfAttention(32, 4, 2, 64, causal=False)
+        attn = SelfAttention(32, 4, 2, 64, causal=False)
         x = torch.randn(1, 4, 32)
         out = attn(x)
         assert out.shape == x.shape
@@ -208,3 +208,42 @@ class TestModelBoundary:
         dec = torch.randint(0, small_config.vocab_size, (1, 2))
         gen = model.generate(enc, dec, max_new_tokens=0, temperature=0)
         assert gen.shape[1] == 2
+
+    def test_model_num_kv_equals_num_heads(self, mha_config):
+        """num_kv_heads == num_heads should work (standard MHA)."""
+        model = EncoderDecoderModel(mha_config)
+        enc = torch.randint(0, mha_config.vocab_size, (1, 4))
+        dec = torch.randint(0, mha_config.vocab_size, (1, 4))
+        logits = model(enc, dec)
+        assert logits.shape == (1, 4, mha_config.vocab_size)
+
+    def test_rope_head_dim_64(self):
+        """Large but common head_dim value."""
+        cos, sin = precompute_freqs_cis(64, 128)
+        x = torch.randn(1, 4, 2, 64)
+        out = apply_rope(x, cos, sin)
+        assert out.shape == x.shape
+
+    def test_attention_head_dim_64(self):
+        """Attention with head_dim=64 (common in practice)."""
+        attn = SelfAttention(256, 4, 2, 128, causal=False)
+        x = torch.randn(1, 4, 256)
+        out = attn(x)
+        assert out.shape == x.shape
+
+    def test_decoder_large_seq_len_mismatch(self):
+        """Decoder and encoder with very different sequence lengths."""
+        dec = Decoder(vocab_size=100, d_model=32, num_heads=4, num_kv_heads=2,
+                      d_ff=64, num_layers=1, max_seq_len=128)
+        ids = torch.randint(0, 100, (2, 16))
+        enc_out = torch.randn(2, 1, 32)  # single encoder token
+        out = dec(ids, enc_out)
+        assert out.shape == (2, 16, 32)
+
+    def test_encoder_large_vocab(self):
+        """Encoder with large vocabulary."""
+        enc = Encoder(vocab_size=50000, d_model=32, num_heads=4, num_kv_heads=2,
+                      d_ff=64, num_layers=1, max_seq_len=32)
+        x = torch.randint(0, 50000, (1, 4))
+        out = enc(x)
+        assert out.shape == (1, 4, 32)

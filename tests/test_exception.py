@@ -5,7 +5,7 @@ import pytest
 
 from rope_transformer.config import ModelConfig
 from rope_transformer.model import EncoderDecoderModel
-from rope_transformer.attention import CausalSelfAttention
+from rope_transformer.attention import SelfAttention
 from rope_transformer.rope import apply_rope, precompute_freqs_cis
 
 
@@ -60,6 +60,21 @@ class TestConfigValidation:
                         d_ff=32, num_encoder_layers=1, num_decoder_layers=1,
                         max_seq_len=64, rope_theta=-1.0)
 
+    def test_config_num_kv_heads_greater_than_num_heads(self):
+        """num_kv_heads > num_heads should raise ValueError."""
+        with pytest.raises(ValueError):
+            ModelConfig(vocab_size=100, d_model=16, num_heads=4, num_kv_heads=8,
+                        d_ff=32, num_encoder_layers=1, num_decoder_layers=1,
+                        max_seq_len=64)
+
+    def test_config_num_encoder_layers_zero_valid(self):
+        """num_encoder_layers=0 should be valid (passthrough encoder)."""
+        cfg = ModelConfig(vocab_size=100, d_model=16, num_heads=4, num_kv_heads=2,
+                          d_ff=32, num_encoder_layers=0, num_decoder_layers=0,
+                          max_seq_len=64)
+        assert cfg.num_encoder_layers == 0
+        assert cfg.num_decoder_layers == 0
+
 
 class TestInputValidation:
     """Invalid inputs should raise errors or produce defined behavior."""
@@ -91,7 +106,7 @@ class TestInputValidation:
             _ = model(enc, dec)
 
     def test_mismatched_d_model_cross_attention(self):
-        ca = CausalSelfAttention(32, 4, 2, 64, causal=True)
+        ca = SelfAttention(32, 4, 2, 64, causal=True)
         x = torch.randn(1, 4, 16)  # wrong d_model
         with pytest.raises(RuntimeError):
             _ = ca(x)
@@ -129,3 +144,26 @@ class TestNaNInfInput:
         dec = torch.randint(0, small_config.vocab_size, (1, 2))
         gen = model.generate(enc, dec, max_new_tokens=0)
         assert gen.shape[1] == 2
+
+    def test_empty_encoder_layers(self):
+        """Model with 0 encoder and decoder layers should work."""
+        config = ModelConfig(vocab_size=100, d_model=16, num_heads=2, num_kv_heads=1,
+                             d_ff=16, num_encoder_layers=0, num_decoder_layers=0,
+                             max_seq_len=32)
+        model = EncoderDecoderModel(config)
+        enc = torch.randint(0, 100, (1, 4))
+        dec = torch.randint(0, 100, (1, 4))
+        with torch.no_grad():
+            logits = model(enc, dec)
+        assert logits.shape == (1, 4, 100)
+
+    def test_mismatched_encoder_decoder_dims(self, small_config):
+        """Encoder output with wrong d_model should fail in decoder."""
+        from rope_transformer.decoder import Decoder
+        dec = Decoder(vocab_size=100, d_model=32, num_heads=4, num_kv_heads=2,
+                      d_ff=64, num_layers=1, max_seq_len=32)
+        ids = torch.randint(0, 100, (1, 4))
+        # Pass encoder output with wrong last dim
+        enc_out = torch.randn(1, 4, 16)  # wrong d_model
+        with pytest.raises(RuntimeError):
+            _ = dec(ids, enc_out)

@@ -26,6 +26,11 @@ class SwiGLUFFN(nn.Module):
         self.down_proj = nn.Linear(d_ff, d_model, bias=False)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        gate = F.silu(self.gate_proj(x))
-        up = self.up_proj(x)
-        return self.down_proj(gate * up)
+        # Upcast to float32 only for half-precision inputs to avoid overflow
+        if x.dtype in (torch.float16, torch.bfloat16):
+            x_up = x.float()
+        else:
+            x_up = x
+        gate = F.silu(self.gate_proj(x_up))
+        up = self.up_proj(x_up)
+        return self.down_proj(gate * up).type_as(x)

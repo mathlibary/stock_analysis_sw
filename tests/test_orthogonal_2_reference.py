@@ -11,7 +11,7 @@ import pytest
 
 from rope_transformer.rope import precompute_freqs_cis, apply_rope
 from rope_transformer.rms_norm import RMSNorm
-from rope_transformer.attention import CausalSelfAttention
+from rope_transformer.attention import SelfAttention
 from rope_transformer.cross_attention import CrossAttention
 from rope_transformer.ffn import SwiGLUFFN
 
@@ -66,7 +66,7 @@ class TestAttentionReference:
         """Compare attention against manual computation (MHA mode for simplicity)."""
         d_model = 16
         num_heads = 2
-        attn = CausalSelfAttention(d_model, num_heads, num_heads, 64, causal=False)
+        attn = SelfAttention(d_model, num_heads, num_heads, 64, causal=False)
         attn.eval()
         x = torch.randn(1, 4, d_model)
 
@@ -146,6 +146,26 @@ class TestFFNReference:
 
 
 class TestEncoderDecoderReference:
+
+    def test_rope_vs_reference_different_theta(self):
+        """Reference comparison with non-default rope_theta."""
+        head_dim = 8
+        cos, sin = precompute_freqs_cis(head_dim, 64, rope_theta=500000.0)
+        x = torch.randn(1, 4, 1, head_dim)
+        out_opt = apply_rope(x, cos, sin)
+        out_ref = x.clone()
+        for b in range(x.shape[0]):
+            for s in range(x.shape[1]):
+                for h in range(x.shape[2]):
+                    for p in range(head_dim // 2):
+                        c = cos[s, p].item()
+                        si = sin[s, p].item()
+                        a = x[b, s, h, 2 * p].item()
+                        b_val = x[b, s, h, 2 * p + 1].item()
+                        out_ref[b, s, h, 2 * p] = a * c - b_val * si
+                        out_ref[b, s, h, 2 * p + 1] = a * si + b_val * c
+        torch.testing.assert_close(out_opt, out_ref)
+
     def test_full_model_vs_reference_pipeline(self, small_config):
         """Compare full model against manual encoder-decoder pipeline using modules."""
         torch.manual_seed(42)

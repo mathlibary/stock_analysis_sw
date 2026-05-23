@@ -5,7 +5,7 @@ import pytest
 
 from rope_transformer.rope import precompute_freqs_cis, apply_rope
 from rope_transformer.rms_norm import RMSNorm
-from rope_transformer.attention import CausalSelfAttention
+from rope_transformer.attention import SelfAttention
 from rope_transformer.ffn import SwiGLUFFN
 from rope_transformer.model import EncoderDecoderModel
 from rope_transformer.config import ModelConfig
@@ -30,7 +30,7 @@ class TestRopeStability:
 class TestAttentionStability:
     def test_attention_softmax_numerical_stability(self):
         """Large QK^T values should not cause NaN in softmax."""
-        attn = CausalSelfAttention(32, 4, 2, 64, causal=False)
+        attn = SelfAttention(32, 4, 2, 64, causal=False)
         # Use large weights to get large QK^T values
         attn.q_proj.weight.data.fill_(10.0)
         attn.k_proj.weight.data.fill_(10.0)
@@ -40,7 +40,7 @@ class TestAttentionStability:
 
     def test_causal_attention_long_sequence(self):
         """Long sequence causal attention should not NaN."""
-        attn = CausalSelfAttention(16, 2, 1, 256, causal=True)
+        attn = SelfAttention(16, 2, 1, 256, causal=True)
         x = torch.randn(1, 64, 16)
         out = attn(x)
         assert not torch.isnan(out).any()
@@ -159,3 +159,30 @@ class TestModelStability:
             out64 = model64(enc, dec)
         rel_error = (out32.float() - out64.float()).abs().max() / out64.float().abs().max()
         assert rel_error < 0.1, f"Float32 vs Float64 mismatch: {rel_error}"
+
+    def test_rope_different_rope_thetas(self):
+        """Different rope_theta values should work."""
+        cos1, sin1 = precompute_freqs_cis(8, 64, rope_theta=10000.0)
+        cos2, sin2 = precompute_freqs_cis(8, 64, rope_theta=500000.0)
+        x = torch.randn(1, 4, 1, 8)
+        out1 = apply_rope(x, cos1, sin1)
+        out2 = apply_rope(x, cos2, sin2)
+        assert not torch.allclose(out1, out2)  # different rotations
+
+    def test_ffn_bfloat16_upcast(self):
+        """FFN with bfloat16 should upcast and work without overflow."""
+        ffn = SwiGLUFFN(16, 32)
+        x = torch.randn(2, 4, 16, dtype=torch.bfloat16)
+        out = ffn(x)
+        assert out.dtype == torch.bfloat16
+        assert not torch.isnan(out).any()
+
+    def test_rms_norm_gradient_stability(self):
+        """RMSNorm gradient should be stable for extreme inputs."""
+        norm = RMSNorm(8)
+        x = torch.randn(1, 2, 8) * 10.0
+        x.requires_grad_(True)
+        out = norm(x)
+        out.sum().backward()
+        assert x.grad is not None
+        assert not torch.isnan(x.grad).any()

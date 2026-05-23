@@ -83,6 +83,11 @@ def apply_rope(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor,
         rotated tensor of same shape as x.
     """
     *leading_dims, head_dim = x.shape
+    if head_dim % 2 != 0:
+        raise ValueError(
+            f"head_dim must be even for RoPE, got {head_dim}. "
+            f"Use an even head_dim (d_model/num_heads must be even)."
+        )
     half = head_dim // 2
 
     if positions is None:

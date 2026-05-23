@@ -10,7 +10,7 @@ import pytest
 
 from rope_transformer.rope import RopeEmbedding
 from rope_transformer.rms_norm import RMSNorm
-from rope_transformer.attention import CausalSelfAttention
+from rope_transformer.attention import SelfAttention
 from rope_transformer.cross_attention import CrossAttention
 from rope_transformer.ffn import SwiGLUFFN
 from rope_transformer.encoder import Encoder
@@ -51,7 +51,7 @@ class TestGoldenData:
 
     def test_attention_golden(self):
         g = self._load_golden("attention_golden.pt")
-        attn = CausalSelfAttention(32, 4, 2, 64, causal=False)
+        attn = SelfAttention(32, 4, 2, 64, causal=False)
         attn.load_state_dict(g["state_dict"])
         with torch.no_grad():
             out = attn(g["x"])

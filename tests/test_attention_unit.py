@@ -1,16 +1,16 @@
-"""Unit tests for CausalSelfAttention (GQA with RoPE)."""
+"""Unit tests for SelfAttention (GQA with RoPE)."""
 
 import torch
 import pytest
 
-from rope_transformer.attention import CausalSelfAttention
+from rope_transformer.attention import SelfAttention
 
 
 class TestAttentionUnit:
 
     @pytest.fixture
     def attn_causal(self, default_config):
-        return CausalSelfAttention(
+        return SelfAttention(
             d_model=default_config.d_model,
             num_heads=default_config.num_heads,
             num_kv_heads=default_config.num_kv_heads,
@@ -20,7 +20,7 @@ class TestAttentionUnit:
 
     @pytest.fixture
     def attn_non_causal(self, default_config):
-        return CausalSelfAttention(
+        return SelfAttention(
             d_model=default_config.d_model,
             num_heads=default_config.num_heads,
             num_kv_heads=default_config.num_kv_heads,
@@ -54,7 +54,7 @@ class TestAttentionUnit:
     def test_attention_scale(self):
         """QK^T should be divided by sqrt(head_dim)."""
         # d_model=32, num_heads=4 → head_dim=8
-        attn = CausalSelfAttention(32, 4, 4, 64, causal=False)
+        attn = SelfAttention(32, 4, 4, 64, causal=False)
         head_dim = 32 // 4  # = 8
         scale = head_dim ** -0.5
         x = torch.randn(1, 4, 32)
@@ -67,7 +67,7 @@ class TestAttentionUnit:
         """When num_kv_heads < num_heads, K/V should have fewer heads."""
         # d_model=32, num_heads=8 → head_dim=4
         # num_kv_heads=2 → k_proj output = 2*4 = 8
-        attn = CausalSelfAttention(32, 8, 2, 64, causal=True)
+        attn = SelfAttention(32, 8, 2, 64, causal=True)
         assert attn.num_kv_groups == 4
         x = torch.randn(1, 4, 32)
         head_dim = 32 // 8  # = 4
@@ -76,7 +76,7 @@ class TestAttentionUnit:
 
     def test_attention_gqa_mha_equivalent(self, mha_config):
         """When num_kv_heads == num_heads, GQA should equal MHA."""
-        attn_mha = CausalSelfAttention(
+        attn_mha = SelfAttention(
             d_model=mha_config.d_model,
             num_heads=mha_config.num_heads,
             num_kv_heads=mha_config.num_kv_heads,
@@ -89,7 +89,7 @@ class TestAttentionUnit:
 
     def test_attention_rope_applied(self):
         """Same input at different positions should produce different attention."""
-        attn = CausalSelfAttention(32, 4, 2, 64, causal=False)
+        attn = SelfAttention(32, 4, 2, 64, causal=False)
         x = torch.randn(1, 2, 32)
         x[:, 1, :] = x[:, 0, :].clone()  # identical at both positions
         out = attn(x)
@@ -106,7 +106,7 @@ class TestAttentionUnit:
 
     def test_attention_identical_qk(self):
         """When Q and K are perfectly aligned, attention should be uniform."""
-        attn = CausalSelfAttention(16, 2, 2, 64, causal=False)
+        attn = SelfAttention(16, 2, 2, 64, causal=False)
         # Use very small random input so attention isn't too peaky
         x = torch.randn(1, 4, 16) * 0.01
         out = attn(x)

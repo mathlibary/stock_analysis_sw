@@ -9,7 +9,7 @@ import torch
 from rope_transformer.config import ModelConfig
 from rope_transformer.rope import RopeEmbedding, precompute_freqs_cis
 from rope_transformer.rms_norm import RMSNorm
-from rope_transformer.attention import CausalSelfAttention
+from rope_transformer.attention import SelfAttention
 from rope_transformer.cross_attention import CrossAttention
 from rope_transformer.ffn import SwiGLUFFN
 from rope_transformer.encoder import Encoder, EncoderBlock
@@ -57,7 +57,7 @@ def main():
 
     # --- Attention ---
     torch.manual_seed(42)
-    attn = CausalSelfAttention(32, 4, 2, 64, causal=False)
+    attn = SelfAttention(32, 4, 2, 64, causal=False)
     x_attn = torch.randn(1, 4, 32)
     with torch.no_grad():
         out_attn = attn(x_attn)

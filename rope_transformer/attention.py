@@ -12,7 +12,7 @@ import torch.nn.functional as F
 from .rope import RopeEmbedding
 
 
-class CausalSelfAttention(nn.Module):
+class SelfAttention(nn.Module):
     """Multi-head / Grouped Query self-attention with RoPE.
 
     Args:
@@ -50,12 +50,12 @@ class CausalSelfAttention(nn.Module):
         # RoPE (applied to Q and K, NOT V)
         self.rope = RopeEmbedding(self.head_dim, max_seq_len, rope_theta)
 
-    def forward(self, x: torch.Tensor, kv_cache: tuple = None) -> torch.Tensor:
+    def forward(self, x: torch.Tensor, positions: torch.Tensor = None) -> torch.Tensor:
         """Forward pass.
 
         Args:
             x: (batch, seq_len, d_model)
-            kv_cache: optional tuple of (k_cache, v_cache) for incremental decoding
+            positions: optional (seq_len,) position indices for RoPE
 
         Returns:
             output (batch, seq_len, d_model)
@@ -67,10 +67,6 @@ class CausalSelfAttention(nn.Module):
         v = self.v_proj(x).view(batch, seq_len, self.num_kv_heads, self.head_dim)
 
         # Apply RoPE to Q and K
-        positions = None
-        if kv_cache is not None:
-            cache_len = kv_cache[0].shape[2] if kv_cache[0].dim() == 4 else kv_cache[0].shape[1]
-            positions = torch.arange(cache_len, cache_len + seq_len, device=x.device)
         q = self.rope(q, positions=positions)
         k = self.rope(k, positions=positions)
 
@@ -81,41 +77,17 @@ class CausalSelfAttention(nn.Module):
             v = v.unsqueeze(3).expand(-1, -1, -1, self.num_kv_groups, -1)
             v = v.reshape(batch, seq_len, self.num_heads, self.head_dim)
 
-        # KV Cache: append to existing cache
-        if kv_cache is not None:
-            k_cache, v_cache = kv_cache
-            k = torch.cat([k_cache, k], dim=2) if k_cache.dim() == 4 else torch.cat([k_cache.unsqueeze(0), k], dim=2)
-            v = torch.cat([v_cache, v], dim=2) if v_cache.dim() == 4 else torch.cat([v_cache.unsqueeze(0), v], dim=2)
-
-        # Scaled dot-product attention
-        # (B, H, S, D) format for torch's SDPA
-        q = q.transpose(1, 2)  # (B, num_heads, seq_len, head_dim)
+        # (B, H, S, D) format for SDPA
+        q = q.transpose(1, 2)
         k = k.transpose(1, 2)
         v = v.transpose(1, 2)
 
-        # Determine is_causal for SDPA
-        is_causal = self.causal and kv_cache is None
-        attn_mask = None
-        if self.causal and not is_causal:
-            # When using KV cache, build a causal mask for the full sequence
-            full_len = k.shape[2]
-            q_len = q.shape[2]
-            attn_mask = torch.triu(
-                torch.ones(q_len, full_len, device=x.device, dtype=torch.bool),
-                diagonal=full_len - q_len + 1,
-            )
-            attn_mask = attn_mask.unsqueeze(0).unsqueeze(0)
-
         output = F.scaled_dot_product_attention(
             q, k, v,
-            attn_mask=attn_mask,
-            is_causal=is_causal,
+            is_causal=self.causal,
             scale=1.0 / math.sqrt(self.head_dim),
         )
 
         output = output.transpose(1, 2).contiguous().view(batch, seq_len, -1)
         output = self.o_proj(output)
-
-        if kv_cache is not None:
-            return output, (k, v)
         return output

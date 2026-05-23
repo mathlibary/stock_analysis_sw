@@ -84,3 +84,33 @@ class TestRopeUnit:
         x = torch.zeros(2, 8, 4, 8)
         out = apply_rope(x, cos, sin)
         torch.testing.assert_close(out, x)
+
+    def test_rope_5d_input(self):
+        """5D input should work (B, S, H, G, D)."""
+        cos, sin = precompute_freqs_cis(8, 64)
+        x = torch.randn(2, 8, 2, 3, 8)
+        out = apply_rope(x, cos, sin)
+        assert out.shape == x.shape
+
+    def test_rope_odd_head_dim_raises(self):
+        """Odd head_dim should raise ValueError."""
+        cos, sin = precompute_freqs_cis(8, 64)
+        x = torch.randn(1, 4, 1, 7)
+        with pytest.raises(ValueError, match="even"):
+            apply_rope(x, cos, sin)
+
+    def test_rope_position_arg_override(self):
+        """Explicit positions should override auto-detection."""
+        cos, sin = precompute_freqs_cis(8, 64)
+        x = torch.randn(1, 2, 1, 8)
+        out1 = apply_rope(x, cos, sin, positions=torch.tensor([0, 5]))
+        out2 = apply_rope(x, cos, sin)  # uses positions 0,1
+        assert not torch.allclose(out1, out2)
+
+    def test_rope_preserves_gradient(self):
+        """RoPE should preserve gradient flow."""
+        cos, sin = precompute_freqs_cis(8, 64)
+        x = torch.randn(1, 4, 1, 8, requires_grad=True)
+        out = apply_rope(x, cos, sin)
+        out.sum().backward()
+        assert x.grad is not None and x.grad.abs().max() > 0

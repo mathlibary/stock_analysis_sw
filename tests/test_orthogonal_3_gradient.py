@@ -6,7 +6,7 @@ import pytest
 from rope_transformer.rope import precompute_freqs_cis
 from rope_transformer.rms_norm import RMSNorm
 from rope_transformer.ffn import SwiGLUFFN
-from rope_transformer.attention import CausalSelfAttention
+from rope_transformer.attention import SelfAttention
 from rope_transformer.cross_attention import CrossAttention
 from rope_transformer.encoder import EncoderBlock
 from rope_transformer.decoder import DecoderBlock
@@ -53,7 +53,7 @@ class TestFFNGradCheck:
 class TestAttentionGradCheck:
     def test_attention_gradcheck(self):
         """Gradient flows correctly through attention."""
-        attn = CausalSelfAttention(8, 2, 1, 32, causal=False).to(torch.float64)
+        attn = SelfAttention(8, 2, 1, 32, causal=False).to(torch.float64)
         x = torch.randn(1, 2, 8, dtype=torch.float64, requires_grad=True)
         # gradgrad check is hard due to non-linearities, just verify forward
         out = attn(x)

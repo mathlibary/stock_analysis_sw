@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Project Overview
 
 Modern Encoder-Decoder Transformer with RoPE, GQA (Grouped Query Attention), SwiGLU FFN, and RMSNorm — the same
-components used by LLaMA/Mistral/Qwen. Dual CPU/GPU implementations with 185 tests (95% coverage).
+components used by LLaMA/Mistral/Qwen. Dual CPU/GPU implementations with 210 tests (97% coverage).
 
 ## Commands
 

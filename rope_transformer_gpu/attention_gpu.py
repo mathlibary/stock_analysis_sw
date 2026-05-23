@@ -11,7 +11,7 @@ import torch.nn.functional as F
 from rope_transformer_gpu.rope_gpu import RopeEmbeddingGPU
 
 
-class CausalSelfAttentionGPU(nn.Module):
+class SelfAttentionGPU(nn.Module):
     """Memory-efficient GQA self-attention for GPU execution.
 
     Uses online softmax and chunked computation to avoid materializing

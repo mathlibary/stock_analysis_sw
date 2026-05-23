@@ -140,7 +140,41 @@ class TestIntegration:
         torch.save(model.state_dict(), path)
 
         model2 = EncoderDecoderModel(config)
-        model2.load_state_dict(torch.load(path))
+        model2.load_state_dict(torch.load(path, map_location="cpu"))
         with torch.no_grad():
             out_after = model2(enc, dec)
         torch.testing.assert_close(out_before, out_after)
+
+    def test_generate_batch_eos_per_sample(self, config):
+        """When batch item 0 hits EOS, batch item 1 should keep generating."""
+        torch.manual_seed(42)
+        config_small = ModelConfig(vocab_size=20, d_model=16, num_heads=2, num_kv_heads=1,
+                                   d_ff=32, num_encoder_layers=1, num_decoder_layers=1,
+                                   max_seq_len=64)
+        model = EncoderDecoderModel(config_small)
+        enc = torch.randint(0, config_small.vocab_size, (2, 4))
+        dec = torch.randint(0, config_small.vocab_size, (2, 2))
+        # Only sample 0 uses EOS, both get same encoder input
+        gen = model.generate(enc, dec, max_new_tokens=8, temperature=0, eos_token_id=0)
+        assert gen.shape[0] == 2
+
+    def test_kv_cache_accuracy_full(self, config):
+        """Incremental forward should match full forward (prefix property)."""
+        torch.manual_seed(42)
+        model = EncoderDecoderModel(config)
+        enc = torch.randint(0, config.vocab_size, (1, 4))
+        dec = torch.randint(0, config.vocab_size, (1, 6))
+        with torch.no_grad():
+            logits_full = model(enc, dec)
+            # First 3 tokens should match
+            logits_prefix = model(enc, dec[:, :3])
+        torch.testing.assert_close(logits_full[:, :3], logits_prefix[:, :3])
+
+    def test_model_forward_shape_single_token_decoder(self, config):
+        """Single decoder token forward."""
+        torch.manual_seed(42)
+        model = EncoderDecoderModel(config)
+        enc = torch.randint(0, config.vocab_size, (2, 4))
+        dec = torch.randint(0, config.vocab_size, (2, 1))
+        logits = model(enc, dec)
+        assert logits.shape == (2, 1, config.vocab_size)

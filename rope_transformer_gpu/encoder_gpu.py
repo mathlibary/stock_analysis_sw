@@ -7,7 +7,7 @@ import torch
 import torch.nn as nn
 
 from rope_transformer.rms_norm import RMSNorm
-from rope_transformer_gpu.attention_gpu import CausalSelfAttentionGPU
+from rope_transformer_gpu.attention_gpu import SelfAttentionGPU
 from rope_transformer_gpu.ffn_gpu import SwiGLUFFNGPU
 
 
@@ -26,7 +26,7 @@ class EncoderBlockGPU(nn.Module):
         dropout: float = 0.0,
     ):
         super().__init__()
-        self.self_attn = CausalSelfAttentionGPU(
+        self.self_attn = SelfAttentionGPU(
             d_model=d_model,
             num_heads=num_heads,
             num_kv_heads=num_kv_heads,

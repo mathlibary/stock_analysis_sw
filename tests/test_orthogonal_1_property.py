@@ -9,7 +9,7 @@ import pytest
 
 from rope_transformer.rope import precompute_freqs_cis, apply_rope
 from rope_transformer.rms_norm import RMSNorm
-from rope_transformer.attention import CausalSelfAttention
+from rope_transformer.attention import SelfAttention
 from rope_transformer.ffn import SwiGLUFFN
 from rope_transformer.encoder import EncoderBlock
 from rope_transformer.config import ModelConfig
@@ -92,7 +92,7 @@ class TestRMSNormProperties:
 class TestAttentionProperties:
     def test_attention_softmax_sum_to_one(self):
         """Attention weights for each query should sum to 1."""
-        attn = CausalSelfAttention(16, 2, 1, 64, causal=False)
+        attn = SelfAttention(16, 2, 1, 64, causal=False)
         x = torch.randn(1, 4, 16)
         # Access internal computation to verify softmax
         with torch.no_grad():
@@ -108,7 +108,7 @@ class TestAttentionProperties:
 
     def test_attention_causal_strict_triangular(self):
         """Causal mask: weight[i,j] = 0 for i < j."""
-        attn = CausalSelfAttention(16, 2, 1, 64, causal=True)
+        attn = SelfAttention(16, 2, 1, 64, causal=True)
         x = torch.randn(1, 4, 16)
         with torch.no_grad():
             q = attn.q_proj(x).view(1, 4, 2, 8)
@@ -152,6 +152,13 @@ class TestEncoderProperties:
         block = EncoderBlock(16, 2, 1, 32, 64)
         assert block.self_attn.causal is False
 
+    def test_encoder_pre_norm_property(self):
+        """Encoder should use Pre-Norm, not Post-Norm."""
+        block = EncoderBlock(16, 2, 1, 32, 64)
+        # Check that norm modules exist (Pre-Norm requires them)
+        assert hasattr(block, 'attn_norm')
+        assert hasattr(block, 'ffn_norm')
+
 
 class TestKVProperties:
     def test_kv_cache_equiv_property(self, small_config):
@@ -167,7 +174,7 @@ class TestKVProperties:
 
     def test_gqa_group_size_property(self):
         """Each KV head serves num_kv_groups query heads."""
-        attn = CausalSelfAttention(32, 8, 2, 64, causal=False)
+        attn = SelfAttention(32, 8, 2, 64, causal=False)
         assert attn.num_kv_groups == 4
         head_dim = 32 // 8  # = 4
         # Q has 8 heads, K has 2 heads. After expansion, each K head repeats 4 times.

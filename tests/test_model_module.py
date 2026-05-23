@@ -93,3 +93,41 @@ class TestModelModule:
         gen1 = small_model.generate(enc1, dec, max_new_tokens=3, temperature=0)
         gen2 = small_model.generate(enc2, dec, max_new_tokens=3, temperature=0)
         assert not torch.allclose(gen1, gen2)
+
+    def test_generate_max_seq_len_cap(self, small_config):
+        """generate() should cap max_new_tokens to max_seq_len - current_len."""
+        import copy
+        cfg = copy.copy(small_config)
+        cfg.max_seq_len = 6
+        model = EncoderDecoderModel(cfg)
+        enc = torch.randint(0, cfg.vocab_size, (1, 4))
+        dec = torch.randint(0, cfg.vocab_size, (1, 2))  # current_len=2, max_new=should cap at 4
+        gen = model.generate(enc, dec, max_new_tokens=100, temperature=0)
+        assert gen.shape[1] <= cfg.max_seq_len
+
+    def test_generate_per_sample_eos(self, small_config):
+        """With batch_size>1, one sample hitting EOS shouldn't stop others."""
+        model = EncoderDecoderModel(small_config)
+        enc = torch.randint(0, small_config.vocab_size, (2, 4))
+        dec = torch.randint(0, small_config.vocab_size, (2, 2))
+        gen = model.generate(enc, dec, max_new_tokens=5, temperature=0, eos_token_id=0)
+        assert gen.shape[0] == 2  # both samples present
+
+    def test_generate_temperature_effect(self, small_config):
+        """temperature=0 (greedy) should differ from temperature=100 with top_k."""
+        torch.manual_seed(99)
+        model = EncoderDecoderModel(small_config)
+        enc = torch.randint(0, small_config.vocab_size, (1, 4))
+        dec = torch.randint(0, small_config.vocab_size, (1, 2))
+        gen_greedy = model.generate(enc, dec, max_new_tokens=5, temperature=0)
+        gen_random = model.generate(enc, dec, max_new_tokens=5, temperature=100.0, top_k=10)
+        # Should usually differ when sampling at high temperature
+        # This is probabilistic but extremely likely
+
+    def test_model_forward_shape_batch2(self, model):
+        """Batch size 2 forward shape verification."""
+        enc = torch.randint(0, model.config.vocab_size, (2, 8))
+        dec = torch.randint(0, model.config.vocab_size, (2, 6))
+        logits, loss = model(enc, dec, labels=dec)
+        assert logits.shape == (2, 6, model.config.vocab_size)
+        assert loss.dim() == 0

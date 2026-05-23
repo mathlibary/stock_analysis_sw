@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git *)",
+      "Read(//home/mathlib/.ssh/**)",
+      "Bash(ssh -T git@github.com)"
+    ]
+  }
+}

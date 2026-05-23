@@ -24,15 +24,15 @@ class TestGPUCorectness:
         torch.testing.assert_close(out_cpu, out_gpu)
 
     def test_attention_gpu_vs_cpu(self, default_config):
-        from rope_transformer.attention import CausalSelfAttention
-        from rope_transformer_gpu.attention_gpu import CausalSelfAttentionGPU
+        from rope_transformer.attention import SelfAttention
+        from rope_transformer_gpu.attention_gpu import SelfAttentionGPU
 
         torch.manual_seed(42)
-        attn_cpu = CausalSelfAttention(
+        attn_cpu = SelfAttention(
             default_config.d_model, default_config.num_heads,
             default_config.num_kv_heads, default_config.max_seq_len, causal=False)
         torch.manual_seed(42)
-        attn_gpu = CausalSelfAttentionGPU(
+        attn_gpu = SelfAttentionGPU(
             default_config.d_model, default_config.num_heads,
             default_config.num_kv_heads, default_config.max_seq_len, causal=False)
         x = torch.randn(1, 4, default_config.d_model)

@@ -52,7 +52,6 @@ class CrossAttention(nn.Module):
         x: torch.Tensor,
         encoder_output: torch.Tensor,
         enc_positions: torch.Tensor = None,
-        kv_cache: torch.Tensor = None,
     ) -> torch.Tensor:
         """Forward pass.
 
@@ -60,7 +59,6 @@ class CrossAttention(nn.Module):
             x: decoder hidden state (batch, dec_seq_len, d_model)
             encoder_output: encoder hidden state (batch, enc_seq_len, d_model)
             enc_positions: optional encoder position indices
-            kv_cache: optional precomputed encoder K/V cache
 
         Returns:
             output (batch, dec_seq_len, d_model)

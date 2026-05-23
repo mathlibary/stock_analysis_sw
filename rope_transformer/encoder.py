@@ -10,7 +10,7 @@ import torch
 import torch.nn as nn
 
 from .rms_norm import RMSNorm
-from .attention import CausalSelfAttention
+from .attention import SelfAttention
 from .ffn import SwiGLUFFN
 
 
@@ -29,7 +29,7 @@ class EncoderBlock(nn.Module):
         dropout: float = 0.0,
     ):
         super().__init__()
-        self.self_attn = CausalSelfAttention(
+        self.self_attn = SelfAttention(
             d_model=d_model,
             num_heads=num_heads,
             num_kv_heads=num_kv_heads,

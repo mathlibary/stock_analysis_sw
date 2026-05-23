@@ -71,13 +71,22 @@ class EncoderDecoderModelGPU(nn.Module):
         eos_token_id: int = None,
     ) -> torch.Tensor:
         self.eval()
+        batch_size = encoder_input_ids.shape[0]
+
+        # Cap generation to max_seq_len
+        current_len = decoder_input_ids.shape[1]
+        max_new_tokens = min(max_new_tokens, self.config.max_seq_len - current_len)
 
         # Encode once
         encoder_output = self.encoder(encoder_input_ids)
 
         generated_ids = decoder_input_ids
+        unfinished = torch.ones(batch_size, dtype=torch.bool, device=encoder_input_ids.device)
 
         for _ in range(max_new_tokens):
+            if not unfinished.any():
+                break
+
             # Forward full decoder sequence
             decoder_output = self.decoder(generated_ids, encoder_output)
             logits = self.lm_head(decoder_output[:, -1, :])
@@ -96,7 +105,8 @@ class EncoderDecoderModelGPU(nn.Module):
 
             generated_ids = torch.cat([generated_ids, next_token], dim=1)
 
-            if eos_token_id is not None and (next_token == eos_token_id).all():
-                break
+            # Per-sample EOS: mark finished samples
+            if eos_token_id is not None:
+                unfinished = unfinished & (next_token.squeeze(-1) != eos_token_id)
 
         return generated_ids
