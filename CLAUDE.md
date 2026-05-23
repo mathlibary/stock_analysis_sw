@@ -5,11 +5,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Project Overview
 
 Modern Encoder-Decoder Transformer with RoPE, GQA (Grouped Query Attention), SwiGLU FFN, and RMSNorm — the same
-components used by LLaMA/Mistral/Qwen. Dual CPU/GPU implementations with 210 tests (97% coverage).
+components used by LLaMA/Mistral/Qwen. Dual CPU/GPU implementations with 237 tests (97% coverage).
 
 ## Commands
 
-All commands require `PYTHONPATH=.` and the virtual environment.
+### Setup
+
+```bash
+python3.10 -m venv .venv       # Python 3.10+ required
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+All subsequent commands require `PYTHONPATH=.` and the virtual environment.
 
 ```bash
 source .venv/bin/activate
@@ -44,7 +52,7 @@ print(m(torch.randint(0,100,(1,4)), torch.randint(0,100,(1,4))).shape)
 
 ## CI/CD
 
-`.github/workflows/tests.yml` — runs on push/PR to main. Python 3.10–3.12 matrix, installs from `requirements.txt`, runs `pytest` with `--cov-fail-under=85`. Test locally with the same commands above (no Docker/act needed — just run pytest).
+`.github/workflows/tests.yml` — runs on push/PR to main. Python 3.10–3.12 matrix (Python 3.10+ required), installs from `requirements.txt`, runs `pytest` with `--cov-fail-under=85`. Test locally with the same commands above (no Docker/act needed — just run pytest).
 
 ## Architecture
 
@@ -72,7 +80,7 @@ Both CPU and GPU versions produce identical outputs (verified by `test_gpu_corre
 
 ## Test Structure
 
-210 tests across 17 test files + `conftest.py`. 97% code coverage (CI minimum: 85%).
+237 tests across 18 test files + `conftest.py`. 97% code coverage (CI minimum: 85%).
 
 ### Test categories
 
@@ -88,6 +96,7 @@ Both CPU and GPU versions produce identical outputs (verified by `test_gpu_corre
 | Orthogonal 2 | test_orthogonal_2_reference.py | 8 | Slow reference vs optimized (atol=1e-4/1e-5) |
 | Orthogonal 3 | test_orthogonal_3_gradient.py | 8 | `torch.autograd.gradcheck` + finite differences |
 | Orthogonal 4 | test_data_regression.py | 10 | Fixed golden `.pt` files, committed to git |
+| Orthogonal 5 | test_orthogonal_5_consistency.py | 27 | Internal consistency (scale invariance, residual passthrough, cross=self attn, generate/forward match) |
 | GPU correctness | test_gpu_correctness.py | 10 | CPU vs GPU output equality |
 
 ### Shared fixtures (`conftest.py`)
@@ -115,3 +124,11 @@ Both CPU and GPU versions produce identical outputs (verified by `test_gpu_corre
 - GQA expansion pattern: `k.unsqueeze(3).expand(-1,-1,-1,num_kv_groups,-1).reshape(B,S,num_heads,head_dim)`
 - **`ffn.py`**: Upcasts to float32 only for fp16/bf16 inputs (not float64) to avoid dtype mismatch.
 - **GPU version**: Structurally separate but mathematically identical to CPU. Imports `precompute_freqs_cis`, `_detect_seq_len`, and `RMSNorm` from CPU package. All GPU modules pass `test_gpu_correctness.py` (atol=1e-6 for model, 1e-7 for individual ops).
+
+## 编码原则
+1.编码前思考：先陈述假设，遇到不确定必须提问，禁止没有依据的情况下猜测或编造
+2.简洁优先：只写刚好解决问题的代码，拒绝过度设计，无用抽象和多余功能，降低维护成本
+3.手术式修改：严格限制改动范围，只修改与请求直接相关的内容，每一行变更都必须能追溯到原始需求
+4.目标驱动：在写代码前，先将模糊指令转化为可验证的成功标准或测试用例，确保交付物可被客观衡量
+5.测试驱动开发：在写产品代码前，必须先完成测试用例
+6.功能验证：至少要有三种以上的正交验证方法来验证该功能
